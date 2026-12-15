@@ -226,7 +226,15 @@ async function stepConfirm(text, userId, replyToken, session) {
     await lineReplyMulti(replyToken, [msg, CONFIRM_QUESTION]);
     return;
   }
-  if (!CONFIRM_WORDS.test(text)) return;
+  if (!CONFIRM_WORDS.test(text)) {
+    // 客人想跳步驟講配送方式 → 提示先確認；其他訊息靜默交給人工
+    if (/超商|郵政|宅配|店到店/.test(text)) {
+      await lineReply(replyToken,
+        '請先回覆「確認」，我們才能進行下一步 😊\n\n' +
+        '確認後會請您選擇配送方式\n如需更改數量，請輸入「重新訂購」');
+    }
+    return;
+  }
 
   // 大宗：固定中華郵政，跳過選配送
   if (session.isBulk) {
