@@ -73,9 +73,9 @@ function parseQuantity(text) {
 
 function calcShipping(subtotal, qty) {
   const cvs = qty > PRODUCT.cvsMaxBoxes
-    ? `超商不可（7盒以上限宅配）`
+    ? `超商不可（7盒以上限郵政）`
     : subtotal >= PRODUCT.cvsFreeThreshold ? '超商免運 🎉' : `超商 $${PRODUCT.cvsFee}`;
-  const home = subtotal >= PRODUCT.homeFreeThreshold ? '宅配免運 🎉' : `宅配 $${PRODUCT.homeFee}`;
+  const home = subtotal >= PRODUCT.homeFreeThreshold ? '郵政免運 🎉' : `郵政 $${PRODUCT.homeFee}`;
   return { cvs, home };
 }
 
@@ -109,7 +109,7 @@ function buildGeneralQuote(qty) {
 
   const { cvs, home } = calcShipping(subtotal, qty);
 
-  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n數量：${qty} 盒\n\n${priceBlock}\n─────────────\n運費：${cvs} ／ ${home}\n（超商滿$${PRODUCT.cvsFreeThreshold}免運／宅配滿$${PRODUCT.homeFreeThreshold}免運）${hint}\n─────────────\n📦 1/20 起依訂單順序陸續出貨\n後續由我們專人為您服務 🙏`;
+  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n數量：${qty} 盒\n\n${priceBlock}\n─────────────\n運費：${cvs} ／ ${home}\n（超商滿$${PRODUCT.cvsFreeThreshold}免運／郵政滿$${PRODUCT.homeFreeThreshold}免運）${hint}\n─────────────\n📦 1/20 起依訂單順序陸續出貨\n後續由我們專人為您服務 🙏`;
 }
 
 function buildBulkQuote(qty, boxes) {
@@ -198,11 +198,11 @@ const CONFIRM_QUESTION = `確認訂單嗎？\n（回覆：確認 ／ 對 ／ 會
 
 const DELIVERY_BUTTONS = [
   { label: `超商（限6盒內）$${PRODUCT.cvsFee}`, value: '超商' },
-  { label: `宅配 $${PRODUCT.homeFee}`, value: '宅配' }
+  { label: `中華郵政 $${PRODUCT.homeFee}`, value: '中華郵政' }
 ];
 
 const DELIVERY_PROMPT =
-  '請選擇配送方式 🚚（請輸入超商 或 宅配）\n\n⚠️ 超商一件限 6 盒，7盒以上請選宅配\n\n點選下方按鈕👇';
+  '請選擇配送方式 🚚（請輸入超商 或 郵政）\n\n⚠️ 超商一件限 6 盒，7盒以上請選中華郵政\n\n點選下方按鈕👇';
 
 // 大宗固定走中華郵政，不需選擇
 function bulkInfoPrompt() {
@@ -239,13 +239,13 @@ async function stepDelivery(text, userId, replyToken, session) {
   if (text.includes('超商')) {
     if (session.qty > PRODUCT.cvsMaxBoxes) {
       await lineReplyWithButtons(replyToken,
-        `⚠️ 超商一件限 ${PRODUCT.cvsMaxBoxes} 盒，您訂購 ${session.qty} 盒需改用宅配 😊`,
+        `⚠️ 超商一件限 ${PRODUCT.cvsMaxBoxes} 盒，您訂購 ${session.qty} 盒需改用中華郵政 😊`,
         DELIVERY_BUTTONS);
       return;
     }
     deliveryType = '超商'; payNote = '滿$2,000可取貨付款';
-  } else if (text.includes('宅配')) {
-    deliveryType = '宅配'; payNote = '滿$2,000可貨到付款';
+  } else if (/郵政|宅配/.test(text)) {
+    deliveryType = '中華郵政'; payNote = '滿$2,000可貨到付款';
   } else {
     await lineReplyWithButtons(replyToken, DELIVERY_PROMPT, DELIVERY_BUTTONS);
     return;
