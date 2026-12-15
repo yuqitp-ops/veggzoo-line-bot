@@ -442,6 +442,17 @@ app.post('/webhook', async (req, res) => {
       }
 
       const session = getSession(userId);
+
+      // 整則訊息就是數量（N盒／N箱）→ 任何階段都重新報價，一般⇄大宗可互轉
+      const reQuote = parseQuantity(text);
+      if (reQuote && session && session.state !== 'CONFIRM') {
+        const { qty, boxes, isBulk } = reQuote;
+        const msg = isBulk ? buildBulkQuote(qty, boxes) : buildGeneralQuote(qty);
+        setSession(userId, { state: 'CONFIRM', qty, boxes, isBulk });
+        await lineReplyMulti(replyToken, [msg, CONFIRM_QUESTION]);
+        continue;
+      }
+
       if (session?.state === 'CONFIRM')  { await stepConfirm(text, userId, replyToken, session); continue; }
       if (session?.state === 'DELIVERY') { await stepDelivery(text, userId, replyToken, session); continue; }
       if (session?.state === 'INFO')     { await stepInfo(text, userId, replyToken, session); continue; }
