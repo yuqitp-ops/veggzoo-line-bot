@@ -112,6 +112,26 @@ function buildGeneralQuote(qty) {
   if (!isCombo && qty < PRODUCT.comboQty) {
     const c = early ? PRODUCT.comboEarly : PRODUCT.comboRegular;
     hint = `\n\n💡 湊6盒特惠 ${$(c)}（每盒 ${$(c / 6)}）`;
+  } else if (qty > PRODUCT.comboQty) {
+    const U = PRODUCT.bulkUnit;
+    const bPrice = early ? PRODUCT.bulkEarly : PRODUCT.bulkRegular;
+    const lower = Math.floor(qty / U) * U;
+    const myTotal = subtotal + PRODUCT.homeFee;
+
+    // 只差 1–2 盒就是整箱 → 建議往下湊整箱（會便宜很多）
+    if (lower >= U && qty - lower <= 2) {
+      const b = lower / U;
+      const bTotal = bPrice * lower + calcPostShipping(b);
+      hint = `\n\n💡 改訂 ${b}箱（${lower}盒）只要 ${$(bTotal)}，省 ${$(myTotal - bTotal)}`;
+    } else {
+      // 其他 → 建議往上湊整箱（數量只增不減）
+      const b = Math.ceil(qty / U);
+      const bq = b * U;
+      const bTotal = bPrice * bq + calcPostShipping(b);
+      const diff = myTotal - bTotal;
+      const tail = diff > 0 ? `，反而省 ${$(diff)}` : '';
+      hint = `\n\n💡 湊滿 ${b}箱（${bq}盒）${$(bTotal)}，每盒 ${$(bPrice)}${tail}`;
+    }
   }
 
   return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n─────────────\n` +
