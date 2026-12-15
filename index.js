@@ -218,13 +218,12 @@ const DELIVERY_BUTTONS = [
   { label: `中華郵政 $${PRODUCT.homeFee}`, value: '中華郵政' }
 ];
 
-// ⚠️ 匯款資訊：請填入實際帳號
 const BANK_INFO =
   `💳 匯款資訊\n` +
-  `銀行：（請填）\n` +
-  `戶名：（請填）\n` +
-  `帳號：（請填）\n\n` +
-  `匯款後請回覆帳號末五碼 🙏`;
+  `銀行：中國信託商業銀行（代碼 822）汐止分行\n` +
+  `戶名：煜棋貿易有限公司\n` +
+  `帳號：783540349221\n\n` +
+  `※ 匯款後請提供帳號後五碼，以利對帳出貨 🙏`;
 
 // 選完配送方式後，金額即可確定
 function calcFinal(session, deliveryType) {
@@ -396,7 +395,7 @@ async function stepInfo(text, userId, replyToken, session) {
 
   await lineReply(replyToken,
     `✅ 訂單已收到！\n\n數量：${qtyText}\n配送：${deliveryType}\n曲奇口味：${info.cookie}\n收件人：${info.name}\n💵 應付金額 ${$(total)}\n\n` +
-    `📦 1/20 起依訂單順序陸續出貨\n完成匯款後請回覆末五碼 🙏`
+    `📦 1/20 起依訂單順序陸續出貨\n完成匯款後請提供帳號後五碼 🙏`
   );
 
   sessions.delete(userId);
