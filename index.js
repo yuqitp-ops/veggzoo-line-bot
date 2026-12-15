@@ -24,8 +24,7 @@ const PRODUCT = {
   cvsMaxBoxes: 6,       // 超商一件最多 6 盒
   cvsFreeThreshold: 2027,
   cvsFee: 65,
-  homeFreeThreshold: 4000,
-  homeFee: 200
+  homeFee: 150        // 中華郵政一律收 $150，無免運門檻
 };
 
 const CHINESE_NUM = {
@@ -75,7 +74,7 @@ function calcShipping(subtotal, qty) {
   const cvs = qty > PRODUCT.cvsMaxBoxes
     ? `超商不可（7盒以上限郵政）`
     : subtotal >= PRODUCT.cvsFreeThreshold ? '超商免運 🎉' : `超商 $${PRODUCT.cvsFee}`;
-  const home = subtotal >= PRODUCT.homeFreeThreshold ? '郵政免運 🎉' : `郵政 $${PRODUCT.homeFee}`;
+  const home = `郵政 $${PRODUCT.homeFee}`;
   return { cvs, home };
 }
 
@@ -109,7 +108,7 @@ function buildGeneralQuote(qty) {
 
   const { cvs, home } = calcShipping(subtotal, qty);
 
-  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n數量：${qty} 盒\n\n${priceBlock}\n─────────────\n運費：${cvs} ／ ${home}\n（超商滿$${PRODUCT.cvsFreeThreshold}免運／郵政滿$${PRODUCT.homeFreeThreshold}免運）${hint}\n─────────────\n📦 1/20 起依訂單順序陸續出貨\n後續由我們專人為您服務 🙏`;
+  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n數量：${qty} 盒\n\n${priceBlock}\n─────────────\n運費：${cvs} ／ ${home}\n（超商滿$${PRODUCT.cvsFreeThreshold}免運／郵政一律$${PRODUCT.homeFee}）${hint}\n─────────────\n📦 1/20 起依訂單順序陸續出貨\n後續由我們專人為您服務 🙏`;
 }
 
 function buildBulkQuote(qty, boxes) {
