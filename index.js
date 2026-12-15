@@ -24,9 +24,7 @@ const PRODUCT = {
   cvsFreeThreshold: 2027,
   cvsFee: 65,
   homeFreeThreshold: 4000,
-  homeFee: 200,
-  catShipPerBox: 210,   // 黑貓運費自付（估）
-  catCodFee: 90         // 代收手續費／箱
+  homeFee: 200
 };
 
 const CHINESE_NUM = {
@@ -124,15 +122,11 @@ function buildBulkQuote(qty, boxes) {
     `・1/20前：$${e}/盒　→ 小計 $${subE}\n` +
     `・1/21起：$${r}/盒　→ 小計 $${subR}\n` +
     `─────────────\n` +
-    `🚚 配送二選一\n\n` +
-    `Ａ 中華郵政（先匯款後出貨）\n` +
-    `　運費：${shipText}\n` +
-    `　1/20前合計 $${subE + ship}／1/21起 $${subR + ship}\n` +
-    `　※ 需刷卡請告知，另開官網連結\n\n` +
-    `Ｂ 黑貓宅配（可貨到付款）\n` +
-    `　運費自付約 $${PRODUCT.catShipPerBox}/箱\n` +
-    `　代收手續費 $${PRODUCT.catCodFee}/箱\n` +
-    `　1/20前代收 $${subE + PRODUCT.catCodFee * boxes}／1/21起 $${subR + PRODUCT.catCodFee * boxes}\n` +
+    `🚚 配送：中華郵政\n` +
+    `運費：${shipText}\n` +
+    `1/20前合計 $${subE + ship}／1/21起 $${subR + ship}\n\n` +
+    `💰 付款：先匯款後出貨\n` +
+    `※ 需刷卡請告知，另開官網連結\n` +
     `─────────────\n` +
     `📦 1/20 起依訂單順序陸續出貨\n後續由專人與您確認細節 🙏`;
 }
@@ -203,18 +197,15 @@ const CONFIRM_QUESTION = `確認訂單嗎？\n（回覆：確認 ／ 對 ／ 會
 
 const DELIVERY_BUTTONS = [
   { label: `超商（限6盒內）$${PRODUCT.cvsFee}`, value: '超商' },
-  { label: `宅配黑貓 $${PRODUCT.homeFee}`, value: '宅配' }
+  { label: `宅配 $${PRODUCT.homeFee}`, value: '宅配' }
 ];
 
-const BULK_DELIVERY_BUTTONS = [
-  { label: 'Ａ 郵政（先匯款）', value: 'A郵政' },
-  { label: 'Ｂ 黑貓（可貨到付款）', value: 'B黑貓' }
-];
+const DELIVERY_PROMPT =
+  '請選擇配送方式 🚚（請輸入超商 或 宅配）\n\n⚠️ 超商一件限 6 盒，7盒以上請選宅配\n\n點選下方按鈕👇';
 
-function deliveryPrompt(isBulk) {
-  return isBulk
-    ? '請選擇配送方式 🚚（請輸入 A 或 B）\n\nＡ 中華郵政（先匯款後出貨）\nＢ 黑貓宅配（可貨到付款）\n\n點選下方按鈕👇'
-    : '請選擇配送方式 🚚（請輸入超商 或 宅配）\n\n⚠️ 超商一件限 6 盒，7盒以上請選宅配\n\n點選下方按鈕👇';
+// 大宗固定走中華郵政，不需選擇
+function bulkInfoPrompt() {
+  return `配送：中華郵政 ✅\n（先匯款後出貨）\n\n收件資訊\n─────────────\n姓名：\n電話：\n住址：\n曲奇口味：（厚抹茶／紅烏龍，請註明各幾盒）`;
 }
 
 // CONFIRM：等客人確認
@@ -228,46 +219,40 @@ async function stepConfirm(text, userId, replyToken, session) {
     return;
   }
   if (!CONFIRM_WORDS.test(text)) return;
+
+  // 大宗：固定中華郵政，跳過選配送
+  if (session.isBulk) {
+    setSession(userId, { ...session, state: 'INFO', deliveryType: '中華郵政', payNote: '先匯款後出貨' });
+    await lineReply(replyToken, bulkInfoPrompt());
+    return;
+  }
+
   setSession(userId, { ...session, state: 'DELIVERY' });
-  await lineReplyWithButtons(replyToken, deliveryPrompt(session.isBulk),
-    session.isBulk ? BULK_DELIVERY_BUTTONS : DELIVERY_BUTTONS);
+  await lineReplyWithButtons(replyToken, DELIVERY_PROMPT, DELIVERY_BUTTONS);
 }
 
 // DELIVERY：選配送方式
 async function stepDelivery(text, userId, replyToken, session) {
   let deliveryType, payNote;
 
-  if (session.isBulk) {
-    if (/^A/i.test(text) || text.includes('郵政')) {
-      deliveryType = '中華郵政'; payNote = '先匯款後出貨';
-    } else if (/^B/i.test(text) || text.includes('黑貓')) {
-      deliveryType = '黑貓宅配'; payNote = '可貨到付款（代收手續費 $90/箱）';
-    } else {
-      await lineReplyWithButtons(replyToken, deliveryPrompt(true), BULK_DELIVERY_BUTTONS);
+  if (text.includes('超商')) {
+    if (session.qty > PRODUCT.cvsMaxBoxes) {
+      await lineReplyWithButtons(replyToken,
+        `⚠️ 超商一件限 ${PRODUCT.cvsMaxBoxes} 盒，您訂購 ${session.qty} 盒需改用宅配 😊`,
+        DELIVERY_BUTTONS);
       return;
     }
+    deliveryType = '超商'; payNote = '滿$2,000可取貨付款';
+  } else if (text.includes('宅配')) {
+    deliveryType = '宅配'; payNote = '滿$2,000可貨到付款';
   } else {
-    if (text.includes('超商')) {
-      if (session.qty > PRODUCT.cvsMaxBoxes) {
-        await lineReplyWithButtons(replyToken,
-          `⚠️ 超商一件限 ${PRODUCT.cvsMaxBoxes} 盒，您訂購 ${session.qty} 盒需改用宅配 😊`,
-          DELIVERY_BUTTONS);
-        return;
-      }
-      deliveryType = '超商'; payNote = '滿$2,000可取貨付款';
-    } else if (text.includes('宅配')) {
-      deliveryType = '宅配'; payNote = '滿$2,000可貨到付款';
-    } else {
-      await lineReplyWithButtons(replyToken, deliveryPrompt(false), DELIVERY_BUTTONS);
-      return;
-    }
+    await lineReplyWithButtons(replyToken, DELIVERY_PROMPT, DELIVERY_BUTTONS);
+    return;
   }
 
   setSession(userId, { ...session, state: 'INFO', deliveryType, payNote });
 
-  const cookieLine = session.isBulk
-    ? '曲奇口味：（厚抹茶／紅烏龍，請註明各幾盒）'
-    : '曲奇口味：（厚抹茶 或 紅烏龍）';
+  const cookieLine = '曲奇口味：（厚抹茶 或 紅烏龍）';
 
   const prompt = deliveryType === '超商'
     ? `配送：超商 ✅\n\n超商資訊\n─────────────\n姓名：\n電話：\n超商店名：（請註明全家或 7-11）\n門市名稱：\n${cookieLine}`
