@@ -156,7 +156,7 @@ async function appendToSheet(row) {
     const sheets = google.sheets({ version: 'v4', auth });
     await sheets.spreadsheets.values.append({
       spreadsheetId: SHEET_ID,
-      range: `${SHEET_TAB}!A:I`,
+      range: `${SHEET_TAB}!A:L`,
       valueInputOption: 'USER_ENTERED',
       resource: { values: [row] }
     });
@@ -218,6 +218,58 @@ const DELIVERY_BUTTONS = [
   { label: `中華郵政 $${PRODUCT.homeFee}`, value: '中華郵政' }
 ];
 
+// ⚠️ 匯款資訊：請填入實際帳號
+const BANK_INFO =
+  `💳 匯款資訊\n` +
+  `銀行：（請填）\n` +
+  `戶名：（請填）\n` +
+  `帳號：（請填）\n\n` +
+  `匯款後請回覆帳號末五碼 🙏`;
+
+// 選完配送方式後，金額即可確定
+function calcFinal(session, deliveryType) {
+  const early = isEarlyBird();
+  const { qty, boxes, isBulk } = session;
+  let subtotal, shipping, unitText;
+
+  if (isBulk) {
+    const p = early ? PRODUCT.bulkEarly : PRODUCT.bulkRegular;
+    subtotal = p * qty;
+    shipping = calcPostShipping(boxes);
+    unitText = `${boxes}箱（${qty}盒）× ${$(p)}`;
+  } else if (qty === PRODUCT.comboQty) {
+    subtotal = early ? PRODUCT.comboEarly : PRODUCT.comboRegular;
+    shipping = deliveryType === '超商'
+      ? (subtotal >= PRODUCT.cvsFreeThreshold ? 0 : PRODUCT.cvsFee) : PRODUCT.homeFee;
+    unitText = `6盒特惠組`;
+  } else {
+    const p = early ? PRODUCT.earlyPrice : PRODUCT.originalPrice;
+    subtotal = p * qty;
+    shipping = deliveryType === '超商'
+      ? (subtotal >= PRODUCT.cvsFreeThreshold ? 0 : PRODUCT.cvsFee) : PRODUCT.homeFee;
+    unitText = `${qty}盒 × ${$(p)}`;
+  }
+  return { subtotal, shipping, total: subtotal + shipping, unitText };
+}
+
+function buildFinalQuote(session, deliveryType) {
+  const { subtotal, shipping, total, unitText } = calcFinal(session, deliveryType);
+  const shipText = shipping === 0 ? '免運' : $(shipping);
+  const cvsCod = deliveryType === '超商' && total >= 2000;
+
+  const pay = cvsCod
+    ? `💰 付款方式（二選一）\n` +
+      `・超商取貨付款（取貨時付）\n` +
+      `・先匯款\n\n${BANK_INFO}`
+    : `💰 付款方式：先匯款後出貨\n\n${BANK_INFO}`;
+
+  return `📋 訂單金額確認\n─────────────\n` +
+    `${unitText}　=　${$(subtotal)}\n` +
+    `${deliveryType}運費　${shipText}\n\n` +
+    `💵 應付金額 ${$(total)}\n` +
+    `─────────────\n${pay}`;
+}
+
 const DELIVERY_PROMPT =
   '請選擇配送方式 🚚（請輸入超商 或 郵政）\n\n⚠️ 超商一件限 6 盒，7盒以上請選中華郵政\n\n點選下方按鈕👇';
 
@@ -246,10 +298,11 @@ async function stepConfirm(text, userId, replyToken, session) {
     return;
   }
 
-  // 大宗：固定中華郵政，跳過選配送
+  // 大宗：固定中華郵政，跳過選配送 → 直接給最後報價
   if (session.isBulk) {
-    setSession(userId, { ...session, state: 'INFO', deliveryType: '中華郵政', payNote: '先匯款後出貨' });
-    await lineReply(replyToken, bulkInfoPrompt());
+    const s = { ...session, state: 'INFO', deliveryType: '中華郵政', payNote: '先匯款後出貨' };
+    setSession(userId, s);
+    await lineReplyMulti(replyToken, [buildFinalQuote(s, '中華郵政'), bulkInfoPrompt()]);
     return;
   }
 
@@ -276,15 +329,16 @@ async function stepDelivery(text, userId, replyToken, session) {
     return;
   }
 
-  setSession(userId, { ...session, state: 'INFO', deliveryType, payNote });
+  const s = { ...session, state: 'INFO', deliveryType, payNote };
+  setSession(userId, s);
 
   const cookieLine = '曲奇口味：（厚抹茶 或 紅烏龍）';
 
   const prompt = deliveryType === '超商'
-    ? `配送：超商 ✅\n\n超商資訊\n─────────────\n姓名：\n電話：\n超商店名：（請註明全家或 7-11）\n門市名稱：\n${cookieLine}`
-    : `配送：${deliveryType} ✅\n（${payNote}）\n\n收件資訊\n─────────────\n姓名：\n電話：\n住址：\n${cookieLine}`;
+    ? `超商資訊\n─────────────\n姓名：\n電話：\n超商店名：（請註明全家或 7-11）\n門市名稱：\n${cookieLine}`
+    : `收件資訊\n─────────────\n姓名：\n電話：\n住址：\n${cookieLine}`;
 
-  await lineReply(replyToken, prompt);
+  await lineReplyMulti(replyToken, [buildFinalQuote(s, deliveryType), prompt]);
 }
 
 // INFO：收資料 → 寫入 Sheet
@@ -320,24 +374,29 @@ async function stepInfo(text, userId, replyToken, session) {
   const { qty, boxes, isBulk, deliveryType, payNote } = session;
   const time = new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' });
   const qtyText = isBulk ? `${boxes}箱（${qty}盒）` : `${qty}盒`;
+  const { subtotal, shipping, total } = calcFinal(session, deliveryType);
 
   await appendToSheet([
     time, isBulk ? '大宗' : '一般', qtyText,
     deliveryType, payNote || '',
-    info.name, info.phone, location, info.cookie
+    info.name, info.phone, location, info.cookie,
+    subtotal, shipping, total
   ]);
 
   await linePush(OWNER_LINE_ID,
-    `🔔 新訂單！請確認金額\n━━━━━━━━━━━━\n` +
-    `數量：${qtyText}\n配送：${deliveryType}\n付款：${payNote || '—'}\n` +
+    `🔔 新訂單\n━━━━━━━━━━━━\n` +
+    `數量：${qtyText}\n配送：${deliveryType}\n` +
+    `小計 ${$(subtotal)}＋運費 ${$(shipping)}\n` +
+    `💵 應付 ${$(total)}\n` +
+    `付款：${payNote || '—'}\n` +
     `曲奇：${info.cookie}\n` +
     `收件：${info.name}　${info.phone}\n地址/門市：${location}\n━━━━━━━━━━━━\n` +
-    `⚠️ 請確認最終金額（含運費）後聯繫客人`
+    `⏳ 等待客人匯款`
   );
 
   await lineReply(replyToken,
-    `✅ 訂單已收到！\n\n數量：${qtyText}\n配送：${deliveryType}\n曲奇口味：${info.cookie}\n收件人：${info.name}\n\n` +
-    `📦 1/20 起依訂單順序陸續出貨\n我們將確認最終金額（含運費）後與您聯繫 🙏`
+    `✅ 訂單已收到！\n\n數量：${qtyText}\n配送：${deliveryType}\n曲奇口味：${info.cookie}\n收件人：${info.name}\n💵 應付金額 ${$(total)}\n\n` +
+    `📦 1/20 起依訂單順序陸續出貨\n完成匯款後請回覆末五碼 🙏`
   );
 
   sessions.delete(userId);
