@@ -242,7 +242,7 @@ async function stepDelivery(text, userId, replyToken, session) {
         DELIVERY_BUTTONS);
       return;
     }
-    deliveryType = '超商'; payNote = '滿$2,000可取貨付款';
+    deliveryType = '超商'; payNote = '滿$2,000可超商取貨付款';
   } else if (/郵政|宅配/.test(text)) {
     deliveryType = '中華郵政'; payNote = '先匯款後出貨';
   } else {
