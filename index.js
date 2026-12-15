@@ -70,13 +70,7 @@ function parseQuantity(text) {
   return null;
 }
 
-function calcShipping(subtotal, qty) {
-  const cvs = qty > PRODUCT.cvsMaxBoxes
-    ? `超商不可（7盒以上限郵政）`
-    : subtotal >= PRODUCT.cvsFreeThreshold ? '超商免運 🎉' : `超商 $${PRODUCT.cvsFee}`;
-  const home = `郵政 $${PRODUCT.homeFee}`;
-  return { cvs, home };
-}
+const $ = n => '$' + n.toLocaleString('en-US');
 
 // 中華郵政大宗運費
 function calcPostShipping(boxes) {
@@ -86,49 +80,63 @@ function calcPostShipping(boxes) {
 }
 
 function buildGeneralQuote(qty) {
-  const early = PRODUCT.earlyPrice;
-  const reg = PRODUCT.originalPrice;
-  let priceBlock, hint = '', subtotal;
+  const early = isEarlyBird();
+  const isCombo = qty === PRODUCT.comboQty;
 
-  if (qty === PRODUCT.comboQty) {
-    subtotal = PRODUCT.comboEarly;
-    priceBlock =
-      `🎁 6盒特惠組\n` +
-      `・1/20前：$${PRODUCT.comboEarly}（每盒 $${PRODUCT.comboEarly / 6}）\n` +
-      `・1/21起：$${PRODUCT.comboRegular}（每盒 $${PRODUCT.comboRegular / 6}）`;
+  let headLine, subLine, subtotal;
+
+  if (isCombo) {
+    subtotal = early ? PRODUCT.comboEarly : PRODUCT.comboRegular;
+    headLine = `🎁 6盒特惠組　${$(subtotal)}`;
+    subLine = early
+      ? `每盒 ${$(subtotal / 6)}（1/21起 ${$(PRODUCT.comboRegular)}）`
+      : `每盒 ${$(subtotal / 6)}`;
   } else {
-    subtotal = early * qty;
-    priceBlock =
-      `・1/20前早鳥 $${early}/盒　→ $${early * qty}\n` +
-      `・1/21起原價 $${reg}/盒　→ $${reg * qty}`;
-    if (qty < PRODUCT.comboQty) {
-      hint = `\n💡 湊滿6盒特惠 $${PRODUCT.comboEarly}（1/20前，每盒 $${PRODUCT.comboEarly / 6}）更划算`;
-    }
+    const price = early ? PRODUCT.earlyPrice : PRODUCT.originalPrice;
+    subtotal = price * qty;
+    headLine = `${qty} 盒 × ${$(price)}　=　${$(subtotal)}`;
+    subLine = early ? `早鳥9折（1/21起 ${$(PRODUCT.originalPrice)}/盒）` : '';
   }
 
-  const { cvs, home } = calcShipping(subtotal, qty);
+  // 運費 + 合計
+  const ship = [];
+  if (qty <= PRODUCT.cvsMaxBoxes) {
+    const fee = subtotal >= PRODUCT.cvsFreeThreshold ? 0 : PRODUCT.cvsFee;
+    ship.push(`🏪 超商 ${fee === 0 ? '免運' : $(fee)}　合計 ${$(subtotal + fee)}`);
+  } else {
+    ship.push(`🏪 超商不可（限6盒內）`);
+  }
+  ship.push(`📮 郵政 ${$(PRODUCT.homeFee)}　合計 ${$(subtotal + PRODUCT.homeFee)}`);
 
-  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n數量：${qty} 盒\n\n${priceBlock}\n─────────────\n運費：${cvs} ／ ${home}\n（超商滿$${PRODUCT.cvsFreeThreshold}免運／郵政一律$${PRODUCT.homeFee}）${hint}\n─────────────\n📦 1/20 起依訂單順序陸續出貨\n後續由我們專人為您服務 🙏`;
+  let hint = '';
+  if (!isCombo && qty < PRODUCT.comboQty) {
+    const c = early ? PRODUCT.comboEarly : PRODUCT.comboRegular;
+    hint = `\n\n💡 湊6盒特惠 ${$(c)}（每盒 ${$(c / 6)}）`;
+  }
+
+  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n─────────────\n` +
+    headLine + (subLine ? `\n${subLine}` : '') + `\n\n` +
+    ship.join('\n') + hint +
+    `\n─────────────\n效期 ${PRODUCT.expiry}｜1/20 起陸續出貨`;
 }
 
 function buildBulkQuote(qty, boxes) {
-  const e = PRODUCT.bulkEarly, r = PRODUCT.bulkRegular;
-  const subE = e * qty, subR = r * qty;
+  const early = isEarlyBird();
+  const price = early ? PRODUCT.bulkEarly : PRODUCT.bulkRegular;
+  const subtotal = price * qty;
   const ship = calcPostShipping(boxes);
-  const shipText = ship === 0 ? '免運 🎉' : `$${ship}`;
+  const shipText = ship === 0 ? '免運' : $(ship);
 
-  return `🧧 2027新春大宗採購報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n` +
-    `數量：${boxes} 箱（${qty} 盒）\n\n` +
-    `・1/20前：$${e}/盒　→ 小計 $${subE}\n` +
-    `・1/21起：$${r}/盒　→ 小計 $${subR}\n` +
-    `─────────────\n` +
-    `🚚 配送：中華郵政\n` +
-    `運費：${shipText}\n` +
-    `1/20前合計 $${subE + ship}／1/21起 $${subR + ship}\n\n` +
-    `💰 付款：先匯款後出貨\n` +
-    `※ 需刷卡請告知，另開官網連結\n` +
-    `─────────────\n` +
-    `📦 1/20 起依訂單順序陸續出貨\n後續由專人與您確認細節 🙏`;
+  const futureLine = early
+    ? `\n（1/21起 ${$(PRODUCT.bulkRegular)}/盒，合計 ${$(PRODUCT.bulkRegular * qty + ship)}）`
+    : '';
+
+  return `🧧 2027新春大宗報價\n${PRODUCT.name}\n─────────────\n` +
+    `${boxes} 箱（${qty} 盒）× ${$(price)}　=　${$(subtotal)}\n` +
+    `📮 郵政運費 ${shipText}\n\n` +
+    `💰 合計 ${$(subtotal + ship)}${futureLine}\n\n` +
+    `先匯款後出貨（需刷卡請告知）\n` +
+    `─────────────\n效期 ${PRODUCT.expiry}｜1/20 起陸續出貨`;
 }
 
 async function appendToSheet(row) {
