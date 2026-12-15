@@ -11,6 +11,7 @@ const SHEET_TAB = '2027春節';
 
 const PRODUCT = {
   name: '三羊開泰綜合禮盒',
+  expiry: '2027/03/11',
   desc: '經典原味布列塔尼*3顆、可可微醺布列塔尼*3顆（每顆38g）、曲奇餅乾170g（厚抹茶／紅烏龍二選一）',
   originalPrice: 777,   // 1/21 起
   earlyPrice: 699,      // 1/20 前（9折）
@@ -108,7 +109,7 @@ function buildGeneralQuote(qty) {
 
   const { cvs, home } = calcShipping(subtotal, qty);
 
-  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n─────────────\n數量：${qty} 盒\n\n${priceBlock}\n─────────────\n運費：${cvs} ／ ${home}\n（超商滿$${PRODUCT.cvsFreeThreshold}免運／宅配滿$${PRODUCT.homeFreeThreshold}免運）${hint}\n─────────────\n📦 1/20 起依訂單順序陸續出貨\n後續由我們專人為您服務 🙏`;
+  return `🧧 2027新春禮盒報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n數量：${qty} 盒\n\n${priceBlock}\n─────────────\n運費：${cvs} ／ ${home}\n（超商滿$${PRODUCT.cvsFreeThreshold}免運／宅配滿$${PRODUCT.homeFreeThreshold}免運）${hint}\n─────────────\n📦 1/20 起依訂單順序陸續出貨\n後續由我們專人為您服務 🙏`;
 }
 
 function buildBulkQuote(qty, boxes) {
@@ -117,7 +118,7 @@ function buildBulkQuote(qty, boxes) {
   const ship = calcPostShipping(boxes);
   const shipText = ship === 0 ? '免運 🎉' : `$${ship}`;
 
-  return `🧧 2027新春大宗採購報價\n${PRODUCT.name}\n─────────────\n` +
+  return `🧧 2027新春大宗採購報價\n${PRODUCT.name}\n（保存期限：${PRODUCT.expiry}）\n─────────────\n` +
     `數量：${boxes} 箱（${qty} 盒）\n\n` +
     `・1/20前：$${e}/盒　→ 小計 $${subE}\n` +
     `・1/21起：$${r}/盒　→ 小計 $${subR}\n` +
