@@ -244,7 +244,7 @@ async function stepDelivery(text, userId, replyToken, session) {
     }
     deliveryType = '超商'; payNote = '滿$2,000可取貨付款';
   } else if (/郵政|宅配/.test(text)) {
-    deliveryType = '中華郵政'; payNote = '滿$2,000可貨到付款';
+    deliveryType = '中華郵政'; payNote = '先匯款後出貨';
   } else {
     await lineReplyWithButtons(replyToken, DELIVERY_PROMPT, DELIVERY_BUTTONS);
     return;
