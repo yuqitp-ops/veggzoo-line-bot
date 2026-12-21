@@ -211,11 +211,18 @@ const getSession = userId => sessions.get(userId) || null;
 const setSession = (userId, data) => sessions.set(userId, data);
 
 // 報價後交棒給真人
-const HANDOFF_MESSAGE =
+const HANDOFF_GENERAL =
   `以上為自動報價 🧧\n` +
   `接下來由專人與您確認曲奇口味、配送方式與付款方式\n\n` +
   `請稍候，我們會盡快回覆您 😊\n` +
   `（如需更改數量，直接輸入「6盒」或「2箱」即可重新報價）`;
+
+const HANDOFF_BULK =
+  `以上為自動報價 🧧\n` +
+  `接下來由專人與您確認曲奇口味與匯款方式\n` +
+  `（大宗一律中華郵政宅配）\n\n` +
+  `請稍候，我們會盡快回覆您 😊\n` +
+  `（如需更改箱數，直接輸入「2箱」「3箱」即可重新報價）`;
 
 const CONFIRM_WORDS = /^(確認|對|會|是|yes)$/i;
 const CONFIRM_QUESTION = `確認訂單嗎？\n（回覆：確認 ／ 對 ／ 會 ／ 是 ／ Yes）\n\n如需更改數量，請輸入：重新訂購`;
@@ -442,8 +449,11 @@ app.post('/webhook', async (req, res) => {
       const msg = isBulk ? buildBulkQuote(qty, boxes) : buildGeneralQuote(qty);
       const qtyText = isBulk ? `${boxes}箱（${qty}盒）` : `${qty}盒`;
 
-      await lineReplyMulti(replyToken, [msg, HANDOFF_MESSAGE]);
-      await linePush(OWNER_LINE_ID, `🔔 客人詢問 ${qtyText}\n已自動報價，請接手確認口味與配送 👉`);
+      await lineReplyMulti(replyToken, [msg, isBulk ? HANDOFF_BULK : HANDOFF_GENERAL]);
+      await linePush(OWNER_LINE_ID,
+        isBulk
+          ? `🔔 大宗詢問 ${qtyText}\n已自動報價，請接手確認口味與匯款 👉`
+          : `🔔 客人詢問 ${qtyText}\n已自動報價，請接手確認口味與配送 👉`);
 
     } catch (e) { console.error(e); }
   }
