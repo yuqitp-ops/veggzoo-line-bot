@@ -442,7 +442,16 @@ app.post('/webhook', async (req, res) => {
               })();
         }
       }
-      if (!parsed) continue;
+      // 看不懂但有數字 → 不回客人，直接通知店主接手
+      if (!parsed) {
+        if (/[0-9０-９一二三四五六七八九十兩]/.test(text)) {
+          await linePush(OWNER_LINE_ID,
+            `⚠️ 客人訊息含數字，無法自動報價\n` +
+            `請人工接手 👉\n\n` +
+            `「${text.length > 120 ? text.slice(0, 120) + '…' : text}」`);
+        }
+        continue;
+      }
 
       // 報價後即轉人工，不再自動跑確認／配送／表單
       const { qty, boxes, isBulk } = parsed;
