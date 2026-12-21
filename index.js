@@ -210,6 +210,13 @@ const sessions = new Map();
 const getSession = userId => sessions.get(userId) || null;
 const setSession = (userId, data) => sessions.set(userId, data);
 
+// 報價後交棒給真人
+const HANDOFF_MESSAGE =
+  `以上為自動報價 🧧\n` +
+  `接下來由專人與您確認曲奇口味、配送方式與付款方式\n\n` +
+  `請稍候，我們會盡快回覆您 😊\n` +
+  `（如需更改數量，直接輸入「6盒」或「2箱」即可重新報價）`;
+
 const CONFIRM_WORDS = /^(確認|對|會|是|yes)$/i;
 const CONFIRM_QUESTION = `確認訂單嗎？\n（回覆：確認 ／ 對 ／ 會 ／ 是 ／ Yes）\n\n如需更改數量，請輸入：重新訂購`;
 
@@ -414,59 +421,29 @@ app.post('/webhook', async (req, res) => {
     const replyToken = event.replyToken;
 
     try {
-      // 重新訂購：任何狀態都能觸發
-      if (text === '重新訂購') {
-        sessions.delete(userId);
-        await lineReply(replyToken, '已重置！請告訴我們您需要的數量（例如：4盒、2箱）😊');
-        continue;
-      }
-
-      // 改量：含「改 N盒/N箱」時重新報價
+      // 「改 N盒／N箱」也視為數量
       const changeMatch = text.match(/(?:改|更新數量為)\s*(\d+|[一二三四五六七八九十]+)\s*(盒|箱)/);
-      if (changeMatch) {
+      let parsed = parseQuantity(text);
+      if (!parsed && changeMatch) {
         const n = toNum(changeMatch[1]);
-        const unit = changeMatch[2];
         if (n > 0) {
-          let p;
-          if (unit === '箱') {
-            p = { qty: n * PRODUCT.bulkUnit, boxes: n, isBulk: true };
-          } else {
-            const isBulk = n >= PRODUCT.bulkUnit && n % PRODUCT.bulkUnit === 0;
-            p = { qty: n, boxes: isBulk ? n / PRODUCT.bulkUnit : null, isBulk };
-          }
-          const msg = p.isBulk ? buildBulkQuote(p.qty, p.boxes) : buildGeneralQuote(p.qty);
-          setSession(userId, { state: 'CONFIRM', ...p });
-          await lineReplyMulti(replyToken, [msg, CONFIRM_QUESTION]);
-          continue;
+          parsed = changeMatch[2] === '箱'
+            ? { qty: n * PRODUCT.bulkUnit, boxes: n, isBulk: true }
+            : (() => {
+                const isBulk = n >= PRODUCT.bulkUnit && n % PRODUCT.bulkUnit === 0;
+                return { qty: n, boxes: isBulk ? n / PRODUCT.bulkUnit : null, isBulk };
+              })();
         }
       }
-
-      const session = getSession(userId);
-
-      // 整則訊息就是數量（N盒／N箱）→ 任何階段都重新報價，一般⇄大宗可互轉
-      const reQuote = parseQuantity(text);
-      if (reQuote && session && session.state !== 'CONFIRM') {
-        const { qty, boxes, isBulk } = reQuote;
-        const msg = isBulk ? buildBulkQuote(qty, boxes) : buildGeneralQuote(qty);
-        setSession(userId, { state: 'CONFIRM', qty, boxes, isBulk });
-        await lineReplyMulti(replyToken, [msg, CONFIRM_QUESTION]);
-        continue;
-      }
-
-      if (session?.state === 'CONFIRM')  { await stepConfirm(text, userId, replyToken, session); continue; }
-      if (session?.state === 'DELIVERY') { await stepDelivery(text, userId, replyToken, session); continue; }
-      if (session?.state === 'INFO')     { await stepInfo(text, userId, replyToken, session); continue; }
-
-      // 預設：解析數量 → 報價 + 問確認
-      const parsed = parseQuantity(text);
       if (!parsed) continue;
 
+      // 報價後即轉人工，不再自動跑確認／配送／表單
       const { qty, boxes, isBulk } = parsed;
       const msg = isBulk ? buildBulkQuote(qty, boxes) : buildGeneralQuote(qty);
-      setSession(userId, { state: 'CONFIRM', qty, boxes, isBulk });
+      const qtyText = isBulk ? `${boxes}箱（${qty}盒）` : `${qty}盒`;
 
-      await lineReplyMulti(replyToken, [msg, CONFIRM_QUESTION]);
-      await linePush(OWNER_LINE_ID, `🔔 自動報價\n${isBulk ? `${boxes}箱（${qty}盒）` : `${qty}盒`}\n已發送給客人`);
+      await lineReplyMulti(replyToken, [msg, HANDOFF_MESSAGE]);
+      await linePush(OWNER_LINE_ID, `🔔 客人詢問 ${qtyText}\n已自動報價，請接手確認口味與配送 👉`);
 
     } catch (e) { console.error(e); }
   }
